@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BotArena — Courier Clash: Sealed Bids, Replayed Move by Move</title>
+<meta name="description" content="A replayable duel arena for autonomous courier bots: 30 sealed-bid delivery orders, played twice with seats swapped, fully deterministic from a seed.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">⬢</span>
+    <div>
+      <div class="brand-name">BotArena <span class="brand-sub">Courier Clash</span></div>
+      <div class="brand-tag">Sealed bids · seats swapped · replayed move by move</div>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="Screens">
+    <button type="button" class="tab" data-screen="arena">Arena</button>
+    <button type="button" class="tab" data-screen="replay">Replay</button>
+    <button type="button" class="tab" data-screen="leaderboard">Leaderboard</button>
+    <button type="button" class="tab" data-screen="compare">Version Compare</button>
+    <button type="button" class="tab" data-screen="dev">Developer</button>
+  </nav>
+  <div class="seed-chip" id="seedChip" title="Current duel seed and log hash">SEED — · HASH —</div>
+</header>
+
+<main>
+  <!-- ============================ ARENA ============================ -->
+  <section id="screen-arena" class="screen" aria-label="Arena — live duel">
+    <div class="control-row">
+      <label class="ctl">Bot A
+        <select id="arenaBotA"></select>
+      </label>
+      <span class="vs-badge">VS</span>
+      <label class="ctl">Bot B
+        <select id="arenaBotB"></select>
+      </label>
+      <label class="ctl">Seed
+        <input id="arenaSeed" type="text" inputmode="numeric" value="42" size="8">
+      </label>
+      <button type="button" id="arenaNew" class="btn btn-primary">New duel</button>
+      <span class="leg-indicator" id="arenaLeg">LEG 1 of 2</span>
+      <span class="tie-badge" title="Fixed seat priority">⚖ Seat A wins ties</span>
+    </div>
+
+    <div class="arena-grid">
+      <aside class="bot-panel" id="panelBotA"></aside>
+
+      <div class="stage">
+        <div class="map-wrap">
+          <svg id="cityMap" viewBox="0 0 640 150" role="img"
+               aria-label="City grid map with depot and delivery pins for the current leg"></svg>
+          <div class="map-caption" id="mapCaption">Depot in the centre · one pin per order in this leg</div>
+        </div>
+
+        <div class="order-card" id="orderCard"></div>
+
+        <div class="bid-row">
+          <div class="bid-card" id="bidCardA"></div>
+          <div class="bid-card" id="bidCardB"></div>
+        </div>
+
+        <div class="verdict" id="verdict"></div>
+
+        <div class="tug-wrap" aria-label="Score tug of war">
+          <div class="tug-bar"><div class="tug-a" id="tugA"></div><div class="tug-b" id="tugB"></div></div>
+          <div class="tug-labels"><span id="tugLabelA"></span><span id="tugLabelB"></span></div>
+        </div>
+      </div>
+
+      <aside class="bot-panel" id="panelBotB"></aside>
+    </div>
+
+    <div class="transport">
+      <button type="button" id="btnBack" class="btn" title="Step back (←)">⏮ Step back</button>
+      <button type="button" id="btnPlay" class="btn btn-primary" title="Play / pause (space)">▶ Play</button>
+      <button type="button" id="btnFwd" class="btn" title="Step forward (→)">Step forward ⏭</button>
+      <span class="step-readout" id="stepReadout">Step 0 / 60</span>
+      <span class="transport-note">30 orders × 2 legs — leg 2 replays the same orders with seats swapped.</span>
+    </div>
+
+    <div class="queue-wrap">
+      <div class="queue-row"><span class="queue-label">LEG 1</span><div class="pips" id="pipsLeg1"></div></div>
+      <div class="queue-row"><span class="queue-label">LEG 2 · seats swapped</span><div class="pips" id="pipsLeg2"></div></div>
+    </div>
+  </section>
+
+  <!-- ============================ REPLAY ============================ -->
+  <section id="screen-replay" class="screen" aria-label="Replay a finished duel">
+    <div class="replay-banner">
+      <div class="replay-banner-item"><span class="rb-label">SEED</span><span class="rb-value" id="replaySeedBig">42</span></div>
+      <div class="replay-banner-item"><span class="rb-label">DUEL-LOG HASH</span><span class="rb-value" id="replayHashBig">····-····</span></div>
+      <div class="replay-banner-note">Same seed + same bots = identical log, every time.<br>Open any finished duel from its seed and step through all 60 orders.</div>
+    </div>
+
+    <div class="control-row">
+      <label class="ctl">Bot A <select id="replayBotA"></select></label>
+      <span class="vs-badge">VS</span>
+      <label class="ctl">Bot B <select id="replayBotB"></select></label>
+      <label class="ctl">Seed <input id="replaySeed" type="text" inputmode="numeric" value="42" size="8"></label>
+      <button type="button" id="replayOpen" class="btn btn-primary">Open replay</button>
+      <span class="tie-badge">⚖ Seat A wins ties</span>
+    </div>
+
+    <div class="replay-grid">
+      <div class="replay-detail">
+        <div class="order-card" id="replayOrderCard"></div>
+        <div class="bid-row">
+          <div class="bid-card" id="replayBidA"></div>
+          <div class="bid-card" id="replayBidB"></div>
+        </div>
+        <div class="why-card">
+          <div class="why-title">Why this order ended this way</div>
+          <p class="why-text" id="replayWhy"></p>
+          <p class="why-state" id="replayState"></p>
+        </div>
+        <div class="transport">
+          <button type="button" id="replayBack" class="btn">⏮ Step back</button>
+          <button type="button" id="replayPlay" class="btn btn-primary">▶ Play</button>
+          <button type="button" id="replayFwd" class="btn">Step forward ⏭</button>
+          <span class="step-readout" id="replayStepReadout">Step 0 / 60</span>
+        </div>
+        <div class="queue-wrap">
+          <div class="queue-row"><span class="queue-label">LEG 1</span><div class="pips" id="replayPips1"></div></div>
+          <div class="queue-row"><span class="queue-label">LEG 2</span><div class="pips" id="replayPips2"></div></div>
+        </div>
+      </div>
+      <aside class="step-list-wrap">
+        <div class="step-list-title">All 60 orders — click to jump</div>
+        <ol class="step-list" id="replayStepList"></ol>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ========================= LEADERBOARD ========================= -->
+  <section id="screen-leaderboard" class="screen" aria-label="Leaderboard">
+    <h1 class="screen-title">Leaderboard — round robin</h1>
+    <p class="screen-intro" id="leaderboardMethod"></p>
+    <div class="table-wrap">
+      <table class="data-table" id="leaderboardTable">
+        <thead><tr>
+          <th>#</th><th>Bot</th><th>Played</th><th>Won</th><th>Drawn</th><th>Lost</th>
+          <th>League points (3/1/0)</th><th>Average score</th><th class="bar-cell">Avg score bar</th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+    <p class="screen-note">Capacity is the scarce resource: 24 units against roughly 90 units of orders per leg.
+      Bots that waste capacity on cheap early orders run dry before the fat ones arrive — that is why
+      margin discipline (Marge, Taktik 2.0) sits at the top and pure volume (Sprint) and chance (Zufall-fix) sit at the bottom.</p>
+  </section>
+
+  <!-- ======================== VERSION COMPARE ======================== -->
+  <section id="screen-compare" class="screen" aria-label="Version comparison">
+    <h1 class="screen-title">Version comparison — did the rewrite help?</h1>
+    <div class="control-row">
+      <label class="ctl">Version X <select id="compareX"></select></label>
+      <span class="vs-badge">VS</span>
+      <label class="ctl">Version Y <select id="compareY"></select></label>
+      <span class="transport-note" id="compareMethod"></span>
+    </div>
+    <div class="compare-banner" id="compareBanner"></div>
+    <div class="compare-grid">
+      <div class="table-wrap">
+        <table class="data-table" id="compareTable">
+          <thead><tr><th>Opponent</th><th id="compareHeadX">X score</th><th id="compareHeadY">Y score</th><th>Difference (Y − X)</th></tr></thead>
+          <tbody></tbody>
+        </table>
+        <p class="screen-note" id="compareNote"></p>
+      </div>
+      <aside class="changed-wrap">
+        <div class="step-list-title" id="changedTitle">Orders where the result changed</div>
+        <ol class="changed-list" id="changedList"></ol>
+      </aside>
+    </div>
+  </section>
+
+  <!-- =========================== DEVELOPER =========================== -->
+  <section id="screen-dev" class="screen" aria-label="Developer page">
+    <h1 class="screen-title">Developer — write your own bot</h1>
+    <div class="dev-grid">
+      <div class="dev-card">
+        <h2>Bot interface</h2>
+        <p>A bot is a plain JavaScript object with an <code>id</code>, a <code>name</code>, and a
+           <code>bid(state)</code> function. It receives only what it may see and returns one
+           integer bid — or <code>null</code> to pass.</p>
+        <pre class="code-block">var myBot = {
+  id: 'my-bot',
+  name: 'My Bot',
+  bid: function (state) {
+    // state.seed, state.leg (1|2), state.seat ('A'|'B')
+    // state.orderIndex 0..29, state.ordersLeft
+    // state.size 1..5, state.ceiling 8..28
+    // state.cost = 3 * size, state.capacity (starts 24)
+    // state.score, state.random in [0,1) — seeded!
+    if (state.capacity &lt; state.size) return null;
+    var bid = state.cost + 4;
+    return bid &lt;= state.ceiling ? bid : null;
+  }
+};</pre>
+        <ul class="dev-list">
+          <li><strong>Valid bid:</strong> integer, strictly above cost (<code>3 × size</code>), at or below the ceiling, with at least <code>size</code> capacity left.</li>
+          <li><strong>Lowest valid bid wins.</strong> Equal bids: <strong>Seat A wins ties</strong> (fixed seat priority).</li>
+          <li>Winner spends <code>size</code> capacity and earns <code>bid − cost</code>. No valid bid: order to nobody.</li>
+          <li>Same 30 orders twice; leg 2 swaps seats. Capacity resets to 24; scores add up. Higher total wins, equal is a draw.</li>
+          <li>Use <code>state.random</code>, never <code>Math.random()</code> — it is derived from seed + bot id + leg + order, so replays stay identical.</li>
+          <li><strong>Add a bot:</strong> put the object in <code>game/bots.js</code> and add it to the <code>BOTS</code> array. It appears in every screen immediately.</li>
+        </ul>
+      </div>
+
+      <div class="dev-card">
+        <h2>Duel-log export / import (JSON)</h2>
+        <p>Export the current arena duel as a full JSON log (seed, orders, every bid, capacities,
+           scores, hash). Import validates the structure, recomputes the hash, checks the accounting,
+           and replays the duel from its seed to prove the log is genuine.</p>
+        <div class="dev-actions">
+          <button type="button" id="exportBtn" class="btn btn-primary">Export current duel</button>
+          <button type="button" id="downloadBtn" class="btn">Download .json</button>
+          <label class="btn file-btn">Upload .json
+            <input id="uploadInput" type="file" accept=".json,application/json" hidden>
+          </label>
+          <button type="button" id="importBtn" class="btn btn-primary">Import &amp; verify</button>
+        </div>
+        <textarea id="logText" class="log-text" rows="14" spellcheck="false"
+          placeholder="Exported duel-log JSON appears here — or paste / upload a log and press Import &amp; verify."></textarea>
+        <div class="import-result" id="importResult" aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <span>BotArena — Courier Clash · 30 orders · 24 capacity · cost 3/unit · Seat A wins ties · legs swap seats</span>
+  <span id="footerHash"></span>
+</footer>
+
+<script src="engine.js"></script>
+<script src="bots.js"></script>
+<script src="logio.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
